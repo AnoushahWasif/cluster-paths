@@ -1,0 +1,33 @@
+{
+  "name": "cluster-paths",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shows how someone inside one Kubernetes app could take over the whole cluster, and which fix stops the most routes",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "fast-check": "5.0.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "js-yaml": "5.6.2"
+  }
+}
