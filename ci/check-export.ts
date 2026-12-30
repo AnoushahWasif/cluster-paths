@@ -58,7 +58,14 @@ for (const list of lists) {
 }
 const web = cluster.workloads.find((w) => w.name === 'web');
 assert.equal(web?.hostPID, true);
-assert.equal(web.containers[0]?.privileged, true);
+assert.deepEqual(web.containers[0]?.addedCapabilities, ['NET_ADMIN']);
+const proxy = cluster.workloads.find((w) => w.name === 'kube-proxy');
+assert.equal(proxy?.containers[0]?.privileged, true);
+
+// Its binding names the account without a namespace. The cluster has to agree on who that is.
+const account = 'system:serviceaccount:shop:web';
+const canCreate = ['auth', 'can-i', 'create', 'pods', '-n', 'shop', '--as', account];
+assert.equal(execFileSync('kubectl', canCreate, { encoding: 'utf8' }).trim(), 'yes');
 console.log('the planted app reads the same from its file and from the cluster');
 
 const exported = readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8'));

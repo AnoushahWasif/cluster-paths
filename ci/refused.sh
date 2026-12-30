@@ -15,11 +15,11 @@ refused() {
   echo "$name: refused"
 }
 
-refused 'service account without a namespace' 'subjects\[0\].namespace: Required' <<'YAML'
+refused 'cluster-wide binding to an account without a namespace' 'subjects\[0\].namespace: Required' <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: { name: x, namespace: shop }
-roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: pod-maker }
+kind: ClusterRoleBinding
+metadata: { name: x }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: shop-part }
 subjects: [{ kind: ServiceAccount, name: web }]
 YAML
 

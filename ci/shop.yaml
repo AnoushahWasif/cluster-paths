@@ -70,9 +70,9 @@ roleRef:
   kind: Role
   name: pod-maker
 subjects:
+  # No namespace: Kubernetes takes the binding's.
   - kind: ServiceAccount
     name: web
-    namespace: shop
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -101,6 +101,7 @@ spec:
       labels: { app: web }
     spec:
       serviceAccountName: web
+      # Not "true": Kubernetes accepts this older spelling, so the reader has to.
       hostPID: on
       containers:
         - name: app
@@ -109,8 +110,9 @@ spec:
             - name: PASSWORD
               value: planted-value-two
           securityContext:
-            # Not "true": Kubernetes accepts this older spelling, so the reader has to.
-            privileged: yes
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: [NET_ADMIN]
           volumeMounts:
             - { name: logs, mountPath: /logs, subPath: pods }
       volumes:
@@ -131,4 +133,6 @@ spec:
           restartPolicy: Never
           containers:
             - name: job
+              securityContext:
+                allowPrivilegeEscalation: false
               image: registry.k8s.io/pause:3.10
