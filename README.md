@@ -8,8 +8,8 @@ Tools that find these routes already exist ([KubeHound](https://github.com/DataD
 
 | Step | |
 |---|---|
-| Read a cluster's settings, without keeping secret values | in progress |
-| Work out who can do what, checked against Kubernetes' own answers | |
+| Read a cluster's settings, without keeping secret values | done |
+| Work out who can do what, checked against Kubernetes' own answers | next |
 | First six rules and the route finder | |
 | Run those routes for real | |
 | Six more rules | |
@@ -17,6 +17,28 @@ Tools that find these routes already exist ([KubeHound](https://github.com/DataD
 | Page in the browser | |
 | Command line for build checks | |
 | Final score and first release | |
+
+## Reading a cluster
+
+`scripts/export.sh` saves the settings with `kubectl`. It only reads from the cluster, and it saves secrets by name and type, without their values.
+
+- Plain YAML manifests work too, including output from `helm template`.
+- Secret values and environment variables are dropped while reading, even if a file has them. The exported file can still hold passwords from environment variables, so keep it private.
+- Whatever can't be read is reported with its place in the file. A missing object could mean a missing route, so nothing is skipped quietly.
+- Limits: 100 MB for JSON, 20 MB for YAML, 500,000 objects in a file.
+
+CI starts a real Kubernetes cluster, exports it, and checks that every object the cluster lists was read.
+
+## Development
+
+Needs Node 22.18 or newer.
+
+```sh
+npm ci
+npm test
+npm run lint
+npm run typecheck
+```
 
 The design, its threat model and its limits are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

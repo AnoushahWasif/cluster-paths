@@ -75,6 +75,7 @@ Tricks that would change the CI machine's own kernel aren't run. They're marked 
 |---|---|---|
 | Stack | TypeScript, React, Vite; Node command line; Kubernetes (kind), GitHub Actions | Kubernetes and TypeScript are on the CV and barely in the portfolio |
 | Input | A file, not a live connection | The tool never needs cluster access or a password |
+| Reading YAML | js-yaml in YAML 1.1 mode | Kubernetes reads `yes` as true. The first library tried took 50 seconds on a 0.5 MB file with 40,000 keys |
 | Kubernetes runs | Only in GitHub Actions | No Docker needed on the laptop; free for public repos |
 | Demo | GitHub Pages | Free, no server |
 | AI | None in the first version | The answer has to be the same every time |

@@ -31,6 +31,27 @@ jobs:
       - run: npm run format:check
       - run: npm run coverage
 
+  # Exports a real throwaway cluster and checks the reader against what the cluster says.
+  real-cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: kind create cluster --wait 90s
+      - run: kubectl version
+      - run: kubectl apply -f ci/shop.yaml
+      - run: kubectl -n shop rollout status deployment/web --timeout=90s
+      - run: scripts/export.sh export
+      - run: node ci/check-export.ts export
+      - run: ci/refused.sh
+
   # Rule packs come from the Semgrep registry; no account, and the code is not uploaded.
   semgrep:
     runs-on: ubuntu-latest

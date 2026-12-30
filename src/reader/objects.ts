@@ -44,20 +44,25 @@ export function readBinding(kind: Binding['kind'], id: Id, object: Reader): Bind
   if (roleKind !== 'ClusterRole' && (roleKind !== 'Role' || kind === 'ClusterRoleBinding')) {
     throw new ShapeError(`roleRef.kind does not fit a ${kind}`);
   }
+  const namespace = kind === 'RoleBinding' ? id.namespace : null;
   return {
     kind,
-    namespace: kind === 'RoleBinding' ? id.namespace : null,
+    namespace,
     name: id.name,
     role: { kind: roleKind, name: roleRef.text('name') },
-    subjects: object.objects('subjects').map(readSubject),
+    subjects: object.objects('subjects').map((subject) => readSubject(subject, namespace)),
   };
 }
 
-function readSubject(subject: Reader): Subject {
+function readSubject(subject: Reader, bindingNamespace: string | null): Subject {
   const kind = subject.text('kind');
   const name = subject.text('name');
   if (kind === 'User' || kind === 'Group') return { kind, name };
-  if (kind === 'ServiceAccount') return { kind, name, namespace: subject.text('namespace') };
+  if (kind === 'ServiceAccount') {
+    // Without a namespace, Kubernetes uses the binding's own.
+    const namespace = subject.optionalText('namespace') || bindingNamespace;
+    return { kind, name, namespace: namespace ?? subject.text('namespace') };
+  }
   throw new ShapeError('a subject is not a User, Group or ServiceAccount');
 }
 

@@ -1,0 +1,138 @@
+# A small made-up app with risky settings, for a throwaway cluster only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web
+  namespace: shop
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: web-token
+  namespace: shop
+  annotations:
+    kubernetes.io/service-account.name: web
+type: kubernetes.io/service-account-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: database
+  namespace: shop
+stringData:
+  note: planted-value-one
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-maker
+  namespace: shop
+rules:
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shop-part
+  labels:
+    shop/part: 'true'
+rules:
+  - apiGroups: ['']
+    resources: [secrets]
+    resourceNames: [database]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shop-sum
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        shop/part: 'true'
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: web-makes-pods
+  namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pod-maker
+subjects:
+  # No namespace: Kubernetes takes the binding's.
+  - kind: ServiceAccount
+    name: web
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: shop-reads
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: shop-part
+subjects:
+  - kind: Group
+    name: shop-staff
+    apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      serviceAccountName: web
+      # Not "true": Kubernetes accepts this older spelling, so the reader has to.
+      hostPID: on
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          env:
+            - name: PASSWORD
+              value: planted-value-two
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: [NET_ADMIN]
+          volumeMounts:
+            - { name: logs, mountPath: /logs, subPath: pods }
+      volumes:
+        - name: logs
+          hostPath: { path: /var/log }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly
+  namespace: shop
+spec:
+  schedule: '0 3 * * *'
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: job
+              securityContext:
+                allowPrivilegeEscalation: false
+              image: registry.k8s.io/pause:3.10
