@@ -248,13 +248,23 @@ describe('permissions', () => {
     ]);
   });
 
+  test('a service account without a namespace is in the namespace of the binding', () => {
+    const subjects = [{ kind: 'ServiceAccount', name: 'ci' }];
+    const { cluster } = read(binding('RoleBinding', { kind: 'Role', name: 'r' }, subjects));
+    expect(cluster.bindings[0]?.subjects).toEqual([
+      { kind: 'ServiceAccount', name: 'ci', namespace: 'shop' },
+    ]);
+  });
+
   test('bindings Kubernetes itself would refuse', () => {
     const role = { kind: 'Role', name: 'r' };
     leftOut(binding('ClusterRoleBinding', role, []), 'does not fit');
     leftOut(binding('RoleBinding', { kind: 'Group', name: 'r' }, []), 'does not fit');
     leftOut(binding('RoleBinding', null, []), 'roleRef.kind is missing');
     const account = { kind: 'ServiceAccount', name: 'ci' };
-    leftOut(binding('RoleBinding', role, [account]), 'subjects[0].namespace is missing');
+    const clusterRole = { kind: 'ClusterRole', name: 'r' };
+    const wide = binding('ClusterRoleBinding', clusterRole, [account]);
+    leftOut(wide, 'subjects[0].namespace is missing');
     leftOut(binding('RoleBinding', role, [{ kind: 'Pod', name: 'x' }]), 'a subject is not');
   });
 
