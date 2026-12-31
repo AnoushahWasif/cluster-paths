@@ -46,10 +46,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: kind create cluster --wait 90s
       - run: kubectl version
-      - run: kubectl apply -f ci/shop.yaml
+      - run: kubectl apply -f ci/shop.yaml -f ci/permissions.yaml
+      # Collected through three roles, so once it's here the others are too.
+      - run: >-
+          kubectl wait clusterrole/blog-top --timeout=60s
+          --for=jsonpath='{.rules[?(@.apiGroups[0]=="batch")].resources[0]}'=jobs
       - run: kubectl -n shop rollout status deployment/web --timeout=90s
       - run: scripts/export.sh export
       - run: node ci/check-export.ts export
+      - run: node ci/compare-permissions.ts export
       - run: ci/refused.sh
 
   # Rule packs come from the Semgrep registry; no account, and the code is not uploaded.

@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { effectiveRules } from '../src/permissions/roles.ts';
 import { type Cluster, readFiles } from '../src/reader/index.ts';
+import type { PolicyRule } from '../src/reader/model.ts';
 
 const folder = process.argv[2];
 if (!folder) throw new Error('usage: node ci/check-export.ts <export folder>');
@@ -39,7 +41,10 @@ for (const [kind, objects] of Object.entries(found)) {
 }
 
 // The planted app must read the same from its own file as from the cluster.
-const planted = readFiles([load('ci/shop.yaml')]).cluster;
+const planted = readFiles(['ci/shop.yaml', 'ci/permissions.yaml'].map(load)).cluster;
+const worked = effectiveRules(planted.roles);
+const asSet = (rules: PolicyRule[] = []) =>
+  [...new Set(rules.map((r) => JSON.stringify(r)))].sort();
 const lists: (keyof Cluster)[] = ['serviceAccounts', 'secrets', 'roles', 'bindings', 'workloads'];
 for (const list of lists) {
   for (const object of planted[list]) {
@@ -47,10 +52,11 @@ for (const list of lists) {
       (o) =>
         o.name === object.name && o.namespace === object.namespace && kindOf(o) === kindOf(object),
     );
-    // The cluster fills in the rules of the role made from other roles.
-    if (object.name === 'shop-sum') {
-      const part = planted.roles.find((r) => r.name === 'shop-part');
-      assert.deepEqual(same && 'rules' in same && same.rules, part?.rules);
+    // The cluster fills in a collecting role's rules. Work them out from the files and compare.
+    if ('collects' in object && object.collects.length > 0) {
+      const role = cluster.roles.find((r) => r.name === object.name);
+      assert.deepEqual(asSet(worked.get(object)), asSet(role?.rules), object.name);
+      console.log(`${object.name}: collects the same ${asSet(role?.rules).length} rules`);
     } else {
       assert.deepEqual(same, object);
     }
