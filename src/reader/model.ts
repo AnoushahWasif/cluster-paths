@@ -24,7 +24,17 @@ export interface Role {
   name: string;
   labels: Record<string, string>;
   rules: PolicyRule[];
+  /** A ClusterRole can also take the rules of every ClusterRole these match. */
+  collects: LabelSelector[];
 }
+
+export interface LabelSelector {
+  labels: Record<string, string>;
+  expressions: { key: string; operator: LabelOperator; values: string[] }[];
+}
+
+export const LABEL_OPERATORS = ['In', 'NotIn', 'Exists', 'DoesNotExist'] as const;
+export type LabelOperator = (typeof LABEL_OPERATORS)[number];
 
 export interface PolicyRule {
   verbs: string[];

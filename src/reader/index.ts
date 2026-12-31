@@ -53,7 +53,7 @@ export function readFiles(files: InputFile[]): ReadResult {
         continue;
       }
       try {
-        const entry = readObject(raw, notices);
+        const entry = readObject(raw);
         if (found.has(entry.key)) {
           notices.problem(entry.where, 'Listed more than once. The last one is used');
         }
@@ -111,7 +111,7 @@ function isUsed({ kind, apiVersion }: RawObject): boolean {
   return Object.hasOwn(GROUPS, kind) && GROUPS[kind] === group;
 }
 
-function readObject(raw: RawObject, notices: Notices): Entry {
+function readObject(raw: RawObject): Entry {
   const { kind } = raw;
   const object = new Reader(raw.fields);
   const metadata = object.object('metadata');
@@ -123,9 +123,6 @@ function readObject(raw: RawObject, notices: Notices): Entry {
   const where = `${raw.where}, ${kind} ${clusterWide ? name : `${id.namespace}/${name}`}`;
 
   const addTo = reader(kind, id, object);
-  if (object.has('aggregationRule') && object.objects('rules').length === 0) {
-    notices.problem(where, 'Its permissions come from other roles, which is not worked out yet');
-  }
   return {
     key: JSON.stringify([kind, clusterWide ? null : id.namespace, name]),
     where,
