@@ -1,15 +1,17 @@
 import { type Reader, ShapeError } from './fields.ts';
-import type {
-  Binding,
-  Container,
-  HostFolder,
-  PolicyRule,
-  Role,
-  Secret,
-  ServiceAccount,
-  Subject,
-  Workload,
-  WorkloadKind,
+import {
+  LABEL_OPERATORS,
+  type Binding,
+  type Container,
+  type HostFolder,
+  type LabelSelector,
+  type PolicyRule,
+  type Role,
+  type Secret,
+  type ServiceAccount,
+  type Subject,
+  type Workload,
+  type WorkloadKind,
 } from './model.ts';
 
 export interface Id {
@@ -35,6 +37,22 @@ export function readRole(kind: Role['kind'], id: Id, object: Reader): Role {
     labels: object.object('metadata').textMap('labels'),
     // The rest are web addresses such as /healthz, which lead nowhere.
     rules: rules.filter((rule) => rule.resources.length > 0),
+    collects:
+      kind === 'ClusterRole'
+        ? object.object('aggregationRule').objects('clusterRoleSelectors').map(readSelector)
+        : [],
+  };
+}
+
+function readSelector(selector: Reader): LabelSelector {
+  return {
+    labels: selector.textMap('matchLabels'),
+    expressions: selector.objects('matchExpressions').map((expression) => {
+      const written = expression.text('operator');
+      const operator = LABEL_OPERATORS.find((known) => known === written);
+      if (!operator) throw new ShapeError('a label selector has an unknown operator');
+      return { key: expression.text('key'), operator, values: expression.texts('values') };
+    }),
   };
 }
 

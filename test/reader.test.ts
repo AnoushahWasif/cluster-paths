@@ -187,6 +187,7 @@ describe('permissions', () => {
         name: 'reader',
         labels: {},
         rules: [{ ...rule, resourceNames: [] }],
+        collects: [],
       },
       {
         kind: 'ClusterRole',
@@ -194,20 +195,30 @@ describe('permissions', () => {
         name: 'system:x',
         labels: { a: 'b' },
         rules: [{ ...rule, resourceNames: ['db'] }],
+        collects: [],
       },
-      { kind: 'Role', namespace: 'shop', name: 'empty', labels: {}, rules: [] },
+      { kind: 'Role', namespace: 'shop', name: 'empty', labels: {}, rules: [], collects: [] },
     ]);
   });
 
-  test('a role built from other roles is not passed off as harmless', () => {
-    const role = {
+  test('a role that collects other roles', () => {
+    const role = (clusterRoleSelectors: Json[]): Json => ({
       apiVersion: RBAC,
       kind: 'ClusterRole',
       metadata: { name: 'sum' },
-      aggregationRule: { clusterRoleSelectors: [] },
-    };
-    expect(read({ ...role, rules: [] }).notices[0]).toMatchObject({ severity: 'problem' });
-    expect(read({ ...role, rules: [rule] }).notices).toEqual([]);
+      aggregationRule: { clusterRoleSelectors },
+      rules: null,
+    });
+    const expression = { key: 'team', operator: 'In', values: ['a'] };
+    const { cluster, notices } = read(
+      role([{ matchLabels: { part: 'yes' } }, { matchExpressions: [expression] }]),
+    );
+    expect(notices).toEqual([]);
+    expect(cluster.roles[0]?.collects).toEqual([
+      { labels: { part: 'yes' }, expressions: [] },
+      { labels: {}, expressions: [expression] },
+    ]);
+    leftOut(role([{ matchExpressions: [{ key: 'a', operator: 'in' }] }]), 'unknown operator');
   });
 
   const binding = (kind: string, roleRef: unknown, subjects: unknown): Json => ({
