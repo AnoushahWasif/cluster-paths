@@ -1,0 +1,163 @@
+# Awkward permissions, to compare the engine with a real cluster. Throwaway cluster only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: blog
+---
+apiVersion: v1
+kind: List
+items:
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: named, namespace: blog } }
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: parts, namespace: blog } }
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: collector, namespace: blog } }
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: visitor, namespace: blog } }
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: lost, namespace: blog } }
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: by-user-name, namespace: blog } }
+---
+# Limited to names, also for verbs that never carry one.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: named
+  namespace: blog
+rules:
+  - apiGroups: ['']
+    resources: [secrets, configmaps]
+    resourceNames: [one, two]
+    verbs: [get, list, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: named
+  namespace: blog
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: named }
+subjects:
+  - { kind: ServiceAccount, name: named }
+---
+# Patterns for the part after the slash. "pods/*" looks right and matches nothing useful.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-parts
+rules:
+  - apiGroups: ['']
+    resources: ['pods/*', services/status]
+    verbs: [get, create]
+  - apiGroups: [apps]
+    resources: ['*/scale']
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: blog-parts
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: blog-parts }
+subjects:
+  - { kind: ServiceAccount, name: parts, namespace: blog }
+---
+# top collects middle, middle collects bottom, bottom collects middle again.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-top
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels: { blog/level: middle }
+    - matchExpressions:
+        - { key: blog/extra, operator: In, values: ['yes', maybe] }
+        - { key: blog/off, operator: DoesNotExist }
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-middle
+  labels: { blog/level: middle }
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels: { blog/level: bottom }
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-bottom
+  labels: { blog/level: bottom }
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels: { blog/level: middle }
+    - matchLabels: { blog/leaf: 'yes' }
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-leaf
+  labels: { blog/leaf: 'yes' }
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-extra
+  labels: { blog/extra: 'yes' }
+rules:
+  - apiGroups: ['']
+    resources: [events]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: blog-extra-off
+  labels: { blog/extra: 'yes', blog/off: 'yes' }
+rules:
+  - apiGroups: ['']
+    resources: [nodes]
+    verbs: [delete]
+---
+# A ClusterRole given in one namespace, to an account from the same one and one from another.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: collector
+  namespace: shop
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: blog-top }
+subjects:
+  - { kind: ServiceAccount, name: collector, namespace: blog }
+  - { kind: ServiceAccount, name: web }
+---
+# The built-in role, in one namespace, through a group and a user.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: visitors
+  namespace: shop
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:serviceaccounts:blog' }
+  - { apiGroup: rbac.authorization.k8s.io, kind: User, name: amina }
+---
+# A service account named as if it were a person, which works.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: by-user-name
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view }
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: system:serviceaccount:blog:by-user-name
+---
+# Points to a role that doesn't exist, which Kubernetes allows.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lost
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: no-such-role }
+subjects:
+  - { kind: ServiceAccount, name: lost, namespace: blog }
