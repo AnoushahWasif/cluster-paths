@@ -16,6 +16,8 @@ import {
 import { readFiles } from '../src/reader/index.ts';
 
 const PER_IDENTITY = 150;
+/** The accounts in ci/permissions.yaml, where a wrong engine is most likely to show. */
+const PER_AWKWARD_ACCOUNT = 1000;
 const AT_ONCE = 20;
 const SEED = 20261231;
 
@@ -106,7 +108,8 @@ function question(rule: Grant['rule'], home: string | null): Request {
 const questions = new Map<string, { who: Identity; request: Request }>();
 for (const who of identities.values()) {
   const own = [...permissions.grants(who)];
-  for (let i = 0; i < PER_IDENTITY; i++) {
+  const awkward = who.user.startsWith('system:serviceaccount:blog:');
+  for (let i = 0; i < (awkward ? PER_AWKWARD_ACCOUNT : PER_IDENTITY); i++) {
     const grant = own.length > 0 && random() < 0.7 ? pick(own) : null;
     const request = grant
       ? question(grant.rule, grant.binding.namespace)
