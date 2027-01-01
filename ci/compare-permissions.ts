@@ -2,7 +2,6 @@
  * Asks the engine and a real cluster the same questions. Every disagreement is a failure.
  * Usage: node ci/compare-permissions.ts <export folder>, with kubectl pointing at the cluster.
  */
-import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -14,11 +13,11 @@ import {
   type Request,
 } from '../src/permissions/index.ts';
 import { readFiles } from '../src/reader/index.ts';
+import { askCluster, type Question } from './ask-cluster.ts';
 
 const PER_IDENTITY = 150;
 /** The accounts in ci/permissions.yaml, where a wrong engine is most likely to show. */
 const PER_AWKWARD_ACCOUNT = 1000;
-const AT_ONCE = 20;
 const SEED = 20261231;
 
 const folder = process.argv[2];
@@ -105,7 +104,7 @@ function question(rule: Grant['rule'], home: string | null): Request {
   };
 }
 
-const questions = new Map<string, { who: Identity; request: Request }>();
+const questions = new Map<string, Question>();
 for (const who of identities.values()) {
   const own = [...permissions.grants(who)];
   const awkward = who.user.startsWith('system:serviceaccount:blog:');
@@ -118,51 +117,7 @@ for (const who of identities.values()) {
   }
 }
 
-const proxy = spawn('kubectl', ['proxy', '--port=0'], { stdio: ['ignore', 'pipe', 'inherit'] });
-const address = await new Promise<string>((resolve, reject) => {
-  proxy.stdout.on('data', (data: Buffer) => {
-    const found = /127\.0\.0\.1:\d+/.exec(data.toString());
-    if (found) resolve(`http://${found[0]}`);
-  });
-  proxy.on('exit', () => reject(new Error('kubectl proxy stopped')));
-});
-
-async function askCluster(who: Identity, request: Request): Promise<boolean> {
-  const { namespace, ...rest } = request;
-  const response = await fetch(`${address}/apis/authorization.k8s.io/v1/subjectaccessreviews`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      apiVersion: 'authorization.k8s.io/v1',
-      kind: 'SubjectAccessReview',
-      spec: { ...who, resourceAttributes: { ...rest, namespace: namespace ?? '' } },
-    }),
-  });
-  const body = (await response.json()) as { status?: { allowed?: unknown } };
-  if (response.status !== 201 || typeof body.status?.allowed !== 'boolean') {
-    throw new Error(`the cluster answered ${response.status}: ${JSON.stringify(body)}`);
-  }
-  return body.status.allowed;
-}
-
-interface Answer {
-  who: Identity;
-  request: Request;
-  cluster: boolean;
-}
-const answers: Answer[] = [];
-const waiting = [...questions.values()];
-try {
-  await Promise.all(
-    Array.from({ length: AT_ONCE }, async () => {
-      for (let next = waiting.pop(); next; next = waiting.pop()) {
-        answers.push({ ...next, cluster: await askCluster(next.who, next.request) });
-      }
-    }),
-  );
-} finally {
-  proxy.kill();
-}
+const answers = await askCluster([...questions.values()]);
 
 type Engine = (who: Identity, request: Request) => boolean;
 const wrong = (engine: Engine) => answers.filter((a) => engine(a.who, a.request) !== a.cluster);
