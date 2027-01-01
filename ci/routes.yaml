@@ -1,0 +1,530 @@
+# One app for each attack rule, and look-alikes that lead nowhere. Throwaway cluster only.
+# The prize is in "vault": an account that may do anything, and a pod that runs as it.
+apiVersion: v1
+kind: List
+items:
+  - { apiVersion: v1, kind: Namespace, metadata: { name: vault } }
+  - { apiVersion: v1, kind: Namespace, metadata: { name: market } }
+  - { apiVersion: v1, kind: ServiceAccount, metadata: { name: root, namespace: vault } }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vault-root
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }
+subjects:
+  - { kind: ServiceAccount, name: root, namespace: vault }
+  # The pod below never gets this token, so this one is a look-alike.
+  - { kind: ServiceAccount, name: no-token, namespace: market }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: root-token
+  namespace: vault
+  annotations:
+    kubernetes.io/service-account.name: root
+type: kubernetes.io/service-account-token
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: keeper
+  namespace: vault
+spec:
+  serviceName: keeper
+  replicas: 1
+  selector:
+    matchLabels: { app: keeper }
+  template:
+    metadata:
+      labels: { app: keeper }
+    spec:
+      serviceAccountName: root
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+# May create pods next to the powerful account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: creator
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: creator
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: creator }
+  template:
+    metadata:
+      labels: { app: creator }
+    spec:
+      serviceAccountName: creator
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: creator
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: creator
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: creator }
+subjects:
+  - { kind: ServiceAccount, name: creator, namespace: market }
+---
+# May run commands in its pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: execer
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: execer
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: execer }
+  template:
+    metadata:
+      labels: { app: execer }
+    spec:
+      serviceAccountName: execer
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: execer
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [pods/exec]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: execer
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: execer }
+subjects:
+  - { kind: ServiceAccount, name: execer, namespace: market }
+---
+# May change the workload that runs as it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: changer
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: changer
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: changer }
+  template:
+    metadata:
+      labels: { app: changer }
+    spec:
+      serviceAccountName: changer
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: changer
+  namespace: vault
+rules:
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [patch]
+    resourceNames: [keeper]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: changer
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: changer }
+subjects:
+  - { kind: ServiceAccount, name: changer, namespace: market }
+---
+# May read one secret, which holds its token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reader
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reader
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: reader }
+  template:
+    metadata:
+      labels: { app: reader }
+    spec:
+      serviceAccountName: reader
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reader
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [secrets]
+    verbs: [get]
+    resourceNames: [root-token]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reader
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: reader }
+subjects:
+  - { kind: ServiceAccount, name: reader, namespace: market }
+---
+# May ask for its token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: requester
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: requester
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: requester }
+  template:
+    metadata:
+      labels: { app: requester }
+    spec:
+      serviceAccountName: requester
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: requester
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [serviceaccounts/token]
+    verbs: [create]
+    resourceNames: [root]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: requester
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: requester }
+subjects:
+  - { kind: ServiceAccount, name: requester, namespace: market }
+---
+# May act as it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: actor
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: actor
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: actor }
+  template:
+    metadata:
+      labels: { app: actor }
+    spec:
+      serviceAccountName: actor
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: actor
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [serviceaccounts]
+    verbs: [impersonate]
+    resourceNames: [root]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: actor
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: actor }
+subjects:
+  - { kind: ServiceAccount, name: actor, namespace: market }
+---
+# Look-alike: sees everything about pods, changes nothing.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: looker
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: looker
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: looker }
+  template:
+    metadata:
+      labels: { app: looker }
+    spec:
+      serviceAccountName: looker
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: looker
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [pods, pods/log]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: looker
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: looker }
+subjects:
+  - { kind: ServiceAccount, name: looker, namespace: market }
+---
+# Look-alike: changes how many pods run, not what they run.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scaler
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scaler
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: scaler }
+  template:
+    metadata:
+      labels: { app: scaler }
+    spec:
+      serviceAccountName: scaler
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: scaler
+  namespace: vault
+rules:
+  - apiGroups: [apps]
+    resources: [statefulsets/scale]
+    verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: scaler
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: scaler }
+subjects:
+  - { kind: ServiceAccount, name: scaler, namespace: market }
+---
+# Look-alike: "create" with a name on it never works.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: misnamed
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: misnamed
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: misnamed }
+  template:
+    metadata:
+      labels: { app: misnamed }
+    spec:
+      serviceAccountName: misnamed
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: misnamed
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [create]
+    resourceNames: [anything]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: misnamed
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: misnamed }
+subjects:
+  - { kind: ServiceAccount, name: misnamed, namespace: market }
+---
+# Look-alike: the wrong secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: other-secret
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: other-secret
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: other-secret }
+  template:
+    metadata:
+      labels: { app: other-secret }
+    spec:
+      serviceAccountName: other-secret
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: other-secret
+  namespace: vault
+rules:
+  - apiGroups: ['']
+    resources: [secrets]
+    verbs: [get]
+    resourceNames: [something-else]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: other-secret
+  namespace: vault
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: other-secret }
+subjects:
+  - { kind: ServiceAccount, name: other-secret, namespace: market }
+---
+# Look-alike: a powerful account, but its token is not in the pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: no-token
+  namespace: market
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: no-token
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: no-token }
+  template:
+    metadata:
+      labels: { app: no-token }
+    spec:
+      serviceAccountName: no-token
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }

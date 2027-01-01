@@ -27,6 +27,7 @@ const found: Record<string, { namespace: string | null; name: string }[]> = {
   pods: cluster.workloads.filter((w) => w.kind === 'Pod'),
   deployments: cluster.workloads.filter((w) => w.kind === 'Deployment'),
   replicasets: cluster.workloads.filter((w) => w.kind === 'ReplicaSet'),
+  statefulsets: cluster.workloads.filter((w) => w.kind === 'StatefulSet'),
   daemonsets: cluster.workloads.filter((w) => w.kind === 'DaemonSet'),
   cronjobs: cluster.workloads.filter((w) => w.kind === 'CronJob'),
 };
@@ -41,7 +42,9 @@ for (const [kind, objects] of Object.entries(found)) {
 }
 
 // The planted app must read the same from its own file as from the cluster.
-const planted = readFiles(['ci/shop.yaml', 'ci/permissions.yaml'].map(load)).cluster;
+const planted = readFiles(
+  ['ci/shop.yaml', 'ci/permissions.yaml', 'ci/routes.yaml'].map(load),
+).cluster;
 const worked = effectiveRules(planted.roles);
 const asSet = (rules: PolicyRule[] = []) =>
   [...new Set(rules.map((r) => JSON.stringify(r)))].sort();
