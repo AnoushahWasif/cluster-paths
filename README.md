@@ -4,14 +4,14 @@ Shows how someone who breaks into one app in a Kubernetes cluster could go on to
 
 Tools that find these routes already exist ([KubeHound](https://github.com/DataDog/KubeHound), [IceKube](https://github.com/WithSecureLabs/IceKube)). This one is about proof: every kind of route it reports is meant to be run on a throwaway cluster, and the results published, including the ones that fail.
 
-**Status:** just started. It reads a cluster's settings and works out who can do what. It doesn't find routes yet.
+**Status:** just started. It finds routes with six kinds of tricks. None of them has been run for real yet; that's the next step.
 
 | Step | |
 |---|---|
 | Read a cluster's settings, without keeping secret values | done |
 | Work out who can do what, checked against Kubernetes' own answers | done |
-| First six rules and the route finder | next |
-| Run those routes for real | |
+| First six rules and the route finder | done |
+| Run those routes for real | next |
 | Six more rules | |
 | Best single fix, score on KubeHound's test cluster | |
 | Page in the browser | |
@@ -36,6 +36,24 @@ For any account, it says whether an action is allowed and which binding, role an
 Every CI run asks a real Kubernetes cluster and this engine the same questions, and one different answer fails the build. The same questions also go to seven versions broken on purpose, and each has to be caught.
 
 It only knows permissions that come from roles (RBAC). A cluster can also allow or refuse things through webhooks or admission policies, which aren't in the export.
+
+## Finding routes
+
+From every running app, it looks for the shortest route to the whole cluster, and to a machine the cluster runs on. For example:
+
+```text
+Deployment market/creator to the cluster:
+  - Use the token in the pod, of service account market/creator
+  - Create a pod in vault
+  - Have it run as service account vault/root
+  - This may do anything in the cluster
+```
+
+The six tricks so far: create pods, run commands in pods, change workloads, read secrets, request tokens, and act as someone else. Each step lists the exact requests it takes and the permission that allows them. If a step depends on something the files don't show, such as a random pod name or an old Kubernetes version, it says so.
+
+In CI, six planted apps must each give the route they were made for, five look-alikes must give none, and the cluster must allow every request in every route. That shows the requests would be allowed. It doesn't yet show that the whole attack works.
+
+**Not checked yet:** privileged pods, host folders, host processes, the container runtime socket, binding and escalating roles (all planned), debug containers, attaching to a running process, and network or admission policies. No route found means none of the checked kinds, not that the cluster is safe.
 
 ## Development
 
