@@ -10,6 +10,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import {
   CLUSTER_NAME,
   confirmOurs,
@@ -88,12 +89,15 @@ function main(): void {
   }
 }
 
-try {
-  main();
-} catch (error) {
-  if (error instanceof RefusedError) {
-    console.error(error.message);
-    process.exit(2);
+// Only run the CLI when invoked directly, so other scripts can import guard().
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main();
+  } catch (error) {
+    if (error instanceof RefusedError) {
+      console.error(error.message);
+      process.exit(2);
+    }
+    throw error;
   }
-  throw error;
 }
