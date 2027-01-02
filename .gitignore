@@ -8,3 +8,6 @@ coverage/
 # Exports of real clusters
 export/
 cluster*.json
+
+# Marker the proof runner writes for the cluster it created
+.proof-marker
