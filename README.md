@@ -2,17 +2,17 @@
 
 Shows how someone who breaks into one app in a Kubernetes cluster could go on to take over all of it, and which single fix stops the most routes.
 
-Tools that find these routes already exist ([KubeHound](https://github.com/DataDog/KubeHound), [IceKube](https://github.com/WithSecureLabs/IceKube)). This one is about proof: every kind of route it reports is meant to be run on a throwaway cluster, and the results published, including the ones that fail.
+Tools that find these routes already exist ([KubeHound](https://github.com/DataDog/KubeHound), [IceKube](https://github.com/WithSecureLabs/IceKube)). This one is about proof: every kind of route it reports is run on a throwaway cluster, and the results published, including the ones that fail.
 
-**Status:** just started. It finds routes with six kinds of tricks. None of them has been run for real yet; that's the next step.
+**Status:** early. It finds routes with six kinds of tricks and runs each one for real on a throwaway cluster, where all six reach cluster-admin.
 
 | Step | |
 |---|---|
 | Read a cluster's settings, without keeping secret values | done |
 | Work out who can do what, checked against Kubernetes' own answers | done |
 | First six rules and the route finder | done |
-| Run those routes for real | next |
-| Six more rules | |
+| Run those routes for real | done |
+| Six more rules | next |
 | Best single fix, score on KubeHound's test cluster | |
 | Page in the browser | |
 | Command line for build checks | |
@@ -51,7 +51,9 @@ Deployment market/creator to the cluster:
 
 The six tricks so far: create pods, run commands in pods, change workloads, read secrets, request tokens, and act as someone else. Each step lists the exact requests it takes and the permission that allows them. If a step depends on something the files don't show, such as a random pod name or an old Kubernetes version, it says so.
 
-In CI, six planted apps must each give the route they were made for, five look-alikes must give none, and the cluster must allow every request in every route. That shows the requests would be allowed. It doesn't yet show that the whole attack works.
+In CI, six planted apps must each give the route they were made for, five look-alikes must give none, and the cluster must allow every request in every route.
+
+Every route is then run end to end on a throwaway cluster. Starting from each app's own token, the runner carries out the real steps and ends by creating a binding to cluster-admin, which Kubernetes refuses to anyone who isn't already admin. All six reach it. The runner executes real privilege escalation, so it creates its own cluster and refuses to touch any other.
 
 **Not checked yet:** privileged pods, host folders, host processes, the container runtime socket, binding and escalating roles (all planned), debug containers, attaching to a running process, and network or admission policies. No route found means none of the checked kinds, not that the cluster is safe.
 
