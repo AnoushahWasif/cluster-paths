@@ -60,6 +60,25 @@ jobs:
       - run: node ci/check-routes.ts export
       - run: ci/refused.sh
 
+  # Runs the attack routes for real. It creates its own throwaway cluster and refuses to
+  # touch any other, so it never runs on a laptop and can't be aimed at a real cluster.
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node ci/prove/cluster.ts create
+      - run: node ci/prove/cluster.ts guard
+      - if: always()
+        run: node ci/prove/cluster.ts delete
+
   # Rule packs come from the Semgrep registry; no account, and the code is not uploaded.
   semgrep:
     runs-on: ubuntu-latest
