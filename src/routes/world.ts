@@ -1,4 +1,5 @@
-import type { Cluster, Secret, Workload, WorkloadKind } from '../reader/model.ts';
+import type { Cluster, PolicyRule, Secret, Workload, WorkloadKind } from '../reader/model.ts';
+import { effectiveRules } from '../permissions/roles.ts';
 import type { Position } from './position.ts';
 
 /** A workload and the pods it made, seen as one thing to break into. */
@@ -26,6 +27,8 @@ export class World {
   readonly apps: App[];
   readonly users: string[];
   readonly groups: string[];
+  /** ClusterRoles whose rules grant everything, so binding one to yourself is admin. */
+  readonly adminClusterRoles: string[];
   readonly #apps: Map<string, App[]>;
   readonly #accounts = new Map<string, Map<string, boolean | null>>();
   readonly #tokens: Map<string, Secret[]>;
@@ -61,6 +64,13 @@ export class World {
       subjects.filter((subject) => subject.kind === kind).map((subject) => subject.name);
     this.users = [...new Set(named('User'))].sort();
     this.groups = [...new Set([...named('Group'), 'system:masters'])].sort();
+
+    // cluster-admin is always present, even when an export leaves it out.
+    const admin = new Set(['cluster-admin']);
+    for (const [role, rules] of effectiveRules(cluster.roles)) {
+      if (role.kind === 'ClusterRole' && rules.some(grantsEverything)) admin.add(role.name);
+    }
+    this.adminClusterRoles = [...admin].sort();
   }
 
   #accountsOf(namespace: string): Map<string, boolean | null> {
@@ -88,6 +98,14 @@ export class World {
     const account = this.#accounts.get(spec.namespace)?.get(spec.serviceAccount);
     return spec.mountsToken ?? account ?? true;
   }
+}
+
+/** A rule that allows every verb on every resource in every group, with no name limit. */
+function grantsEverything(rule: PolicyRule): boolean {
+  const all = (list: string[]) => list.includes('*');
+  return (
+    rule.resourceNames.length === 0 && all(rule.verbs) && all(rule.apiGroups) && all(rule.resources)
+  );
 }
 
 const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : 1);
