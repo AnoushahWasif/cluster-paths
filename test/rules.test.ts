@@ -223,6 +223,37 @@ describe('act as someone else', () => {
   });
 });
 
+describe('bind roles', () => {
+  const RBAC = 'rbac.authorization.k8s.io';
+  const createCrb = `create ${RBAC}/clusterrolebindings`;
+  const bindAdmin = `bind ${RBAC}/clusterroles`;
+
+  test('bind an admin role to yourself', () => {
+    const able = shop()
+      .allow('web', createCrb, null)
+      .allow('web', bindAdmin, null, ['cluster-admin']);
+    expect(moves('bind', able)).toEqual(['goal cluster']);
+    // "bind" on any role covers cluster-admin too.
+    const anyRole = shop().allow('web', createCrb, null).allow('web', bindAdmin, null);
+    expect(moves('bind', anyRole)).toEqual(['goal cluster']);
+  });
+
+  test('near misses', () => {
+    // Create without bind: Kubernetes blocks granting a role you don't hold.
+    expect(moves('bind', shop().allow('web', createCrb, null))).toEqual([]);
+    // Bind without create: nothing to make the binding with.
+    expect(moves('bind', shop().allow('web', bindAdmin, null, ['cluster-admin']))).toEqual([]);
+    // Bind limited to a role that isn't admin.
+    const other = shop().allow('web', createCrb, null).allow('web', bindAdmin, null, ['view']);
+    expect(moves('bind', other)).toEqual([]);
+    // Both rights but only inside a namespace: clusterrolebindings are cluster-wide.
+    const namespaced = shop()
+      .allow('web', createCrb, 'shop')
+      .allow('web', bindAdmin, 'shop', ['cluster-admin']);
+    expect(moves('bind', namespaced)).toEqual([]);
+  });
+});
+
 test('every rule explains itself', () => {
   for (const rule of RULES) {
     for (const text of [rule.title, rule.why, rule.fix]) expect(text.length).toBeGreaterThan(5);

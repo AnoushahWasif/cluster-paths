@@ -1,3 +1,4 @@
+import { bindRoles } from './bind.ts';
 import { changeWorkloads } from './change-workloads.ts';
 import { createPods } from './create-pods.ts';
 import { exec } from './exec.ts';
@@ -13,4 +14,5 @@ export const RULES: readonly Rule[] = [
   readSecrets,
   requestTokens,
   impersonate,
+  bindRoles,
 ];
