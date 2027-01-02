@@ -531,3 +531,95 @@ spec:
         - name: app
           image: registry.k8s.io/pause:3.10
           securityContext: { allowPrivilegeEscalation: false }
+---
+# May bind roles: creates cluster role bindings and may bind cluster-admin, so it can
+# grant itself admin even though it doesn't hold it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: binder
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: binder
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: binder }
+  template:
+    metadata:
+      labels: { app: binder }
+    spec:
+      serviceAccountName: binder
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: binder
+rules:
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings]
+    verbs: [create]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    verbs: [bind]
+    resourceNames: [cluster-admin]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: binder
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: binder }
+subjects:
+  - { kind: ServiceAccount, name: binder, namespace: market }
+---
+# Look-alike: creates cluster role bindings but has no "bind", so Kubernetes refuses to
+# let it grant a role it doesn't already hold.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: unbound
+  namespace: market
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unbound
+  namespace: market
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: unbound }
+  template:
+    metadata:
+      labels: { app: unbound }
+    spec:
+      serviceAccountName: unbound
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: unbound
+rules:
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: unbound
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: unbound }
+subjects:
+  - { kind: ServiceAccount, name: unbound, namespace: market }
