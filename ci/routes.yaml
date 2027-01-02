@@ -42,8 +42,11 @@ spec:
     spec:
       serviceAccountName: root
       containers:
+        # A real shell-and-curl image, so the exec and change-workloads proofs can run
+        # commands in this pod that use its mounted root token. Throwaway cluster only.
         - name: app
-          image: registry.k8s.io/pause:3.10
+          image: curlimages/curl:8.11.1
+          command: [sleep, '3600']
           securityContext: { allowPrivilegeEscalation: false }
 ---
 # May create pods next to the powerful account.
