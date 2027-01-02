@@ -76,6 +76,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node ci/prove/cluster.ts create
       - run: node ci/prove/cluster.ts guard
+      - run: kubectl apply -f ci/shop.yaml -f ci/permissions.yaml -f ci/routes.yaml
+      - run: kubectl -n vault rollout status statefulset/keeper --timeout=120s
+      - run: kubectl -n vault wait --for=jsonpath='{.data.token}' secret/root-token --timeout=60s
+      - run: scripts/export.sh export
+      - run: node ci/prove/routes.ts export
       - if: always()
         run: node ci/prove/cluster.ts delete
 
